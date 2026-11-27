@@ -7,7 +7,7 @@ const root = `${homedir()}/.cache/ms-playwright`;
 const shell = readdirSync(root).filter(d => d.startsWith('chromium_headless_shell-')).sort().pop();
 const b = await chromium.launch({ executablePath: process.env.CHROME_PATH || `${root}/${shell}/chrome-headless-shell-linux64/chrome-headless-shell` });
 const p = await b.newPage({ ...devices['Pixel 7'], deviceScaleFactor: 1 });
-const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text()));
+const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && !/404/.test(m.text()) && errs.push(m.text())); // api/photos 404s on the static site by design
 const shots = [['map', '#map'], ['wine', '#wine/vietti'], ['learn', '#learn'], ['coach', '#coach/stodden'], ['quiz', '#quiz'], ['photos', '#photos']];
 for (const [n, h] of shots) {
   await p.goto(base + '/' + h); await p.waitForTimeout(700);
@@ -16,7 +16,7 @@ for (const [n, h] of shots) {
     await p.locator('.pin[data-id=stodden]').click(); await p.waitForTimeout(1300);
     await p.screenshot({ path: `tools/out/map-sel.png` });
     await p.goto(base + '/#map/uivo'); await p.waitForTimeout(1500);
-    await p.locator('[data-layer=climate]').click(); await p.waitForTimeout(500);
+    await p.locator('[data-clim=warmth]').click(); await p.waitForTimeout(500);
     await p.screenshot({ path: `tools/out/map-douro.png` });
     continue;
   }

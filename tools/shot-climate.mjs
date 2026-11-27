@@ -5,8 +5,8 @@ const root = `${homedir()}/.cache/ms-playwright`;
 const shell = readdirSync(root).filter(d => d.startsWith('chromium_headless_shell-')).sort().pop();
 const b = await chromium.launch({ executablePath: `${root}/${shell}/chrome-headless-shell-linux64/chrome-headless-shell` });
 const p = await b.newPage({ ...devices['Pixel 7'], deviceScaleFactor: 1 });
-const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text()));
-const B = 'http://127.0.0.1:8880';
+const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && !/404/.test(m.text()) && errs.push(m.text())); // api/photos 404s on the static site by design
+const B = process.argv[2] || 'http://127.0.0.1:8880';
 await p.goto(B + '/#map'); await p.waitForTimeout(900);
 await p.screenshot({ path: 'tools/out/c-map.png' });
 await p.locator('[data-clim=warmth]').click(); await p.waitForTimeout(900);
