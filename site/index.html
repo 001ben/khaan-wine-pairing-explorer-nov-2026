@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#140d10">
+<title>Khaan wine pairing explorer · November 2026</title>
+<meta name="description" content="An interactive map and sommelier lessons built around the six-glass wine pairing at Khaan, Bangkok, November 2026.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M8 3h16c0 9-3 14-8 14S8 12 8 3z' fill='%23a3383f'/><path d='M16 17v10M10 29h12' stroke='%23c9a46a' stroke-width='2' fill='none'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a href="#map" class="brand"><span class="brand-k">khaan</span><span class="brand-s">pairing explorer</span></a>
+</header>
+
+<main id="view" tabindex="-1"></main>
+
+<nav class="tabs" aria-label="Sections">
+  <a href="#map" data-tab="map"><svg viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>Map</a>
+  <a href="#wine/uivo" data-tab="wine"><svg viewBox="0 0 24 24"><path d="M7 3h10c0 6-2 9-5 9s-5-3-5-9zM12 12v8M8 21h8"/></svg>Wines</a>
+  <a href="#learn" data-tab="learn"><svg viewBox="0 0 24 24"><path d="M3 6c3-1.5 6-1.5 9 0v14c-3-1.5-6-1.5-9 0zM21 6c-3-1.5-6-1.5-9 0v14c3-1.5 6-1.5 9 0z"/></svg>Learn</a>
+  <a href="#coach" data-tab="coach"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>Taste</a>
+  <a href="#quiz" data-tab="quiz"><svg viewBox="0 0 24 24"><path d="M9 9a3 3 0 1 1 4 2.8c-.7.3-1 .9-1 1.7V15M12 19h.01"/><circle cx="12" cy="12" r="10"/></svg>Quiz</a>
+  <a href="#photos" data-tab="photos"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></svg>Photos</a>
+</nav>
+
+<div id="lightbox" class="lightbox" hidden></div>
+<input id="file" type="file" accept="image/*" multiple hidden>
+
+<script src="map-data.js"></script>
+<script src="wines.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+[
+ {
+  "id": "seed-menu",
+  "slot": "evening",
+  "ts": "2026-11-27T10:00:00.000Z",
+  "caption": "The 11-course tasting menu"
+ },
+ {
+  "id": "seed-winelist",
+  "slot": "evening",
+  "ts": "2026-11-27T10:00:01.000Z",
+  "caption": "The six-glass pairing card"
+ },
+ {
+  "id": "seed-uivo",
+  "slot": "uivo",
+  "ts": "2026-11-27T10:00:02.000Z",
+  "caption": "Glass one, crown cap and all"
+ },
+ {
+  "id": "mwyujs24-8b7c88",
+  "slot": "transistor",
+  "ts": "2026-11-27T10:36:46.158Z"
+ }
+]
