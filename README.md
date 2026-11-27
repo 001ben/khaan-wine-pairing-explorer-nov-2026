@@ -10,6 +10,8 @@ It's a way to learn wine like a sommelier, starting from one real tasting menu.
 - **Learn:** six short lessons, the arc of the meal, a grape cheat sheet and a glossary.
 - **Taste:** how to taste, then a step-by-step coach that compares your notes with the sommelier's.
 - **Quiz** and **Photos** from the night.
+- **English / ไทย** toggle in the header (`?lang=th` opens in Thai). The restaurant's tasting-note card stays
+  in English, with Thai explanations when you tap a phrase.
 
 ## Running it
 
@@ -21,6 +23,8 @@ On the static site the upload buttons hide themselves.
 
 ## Content and data
 
+- `site/wines.th.js` is the Thai overlay for that content (`window.TH`); interface strings sit inline in
+  `site/app.js` as `L(english, thai)`. Thai glyphs come from bundled Noto Sans/Serif Thai (`site/fonts/`, SIL OFL).
 - `site/wines.js` holds the written content: wines, lessons, aromas and quiz. The structure scores and
   "what shapes it" weights are judgement calls, not measurements.
 - `site/map-data.js`: `bun tools/build-map.mjs`. Land and borders from world-atlas (Natural Earth),
@@ -31,4 +35,5 @@ On the static site the upload buttons hide themselves.
 - WorldClim's ~4.5 km cells undersell the narrow, hot Douro valley; the page says so wherever it shows
   Douro numbers.
 - `tools/proj.mjs` holds the one map projection. `node tools/shot.mjs` and `node tools/shot-climate.mjs`
-  take phone-sized screenshots against a running server.
+  take phone-sized screenshots against a running server; `node tools/shot-thai.mjs` does Thai mode and lists
+  visible English left untranslated.

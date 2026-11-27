@@ -1,12 +1,32 @@
 'use strict';
-const W = window.WINES, M = window.MAP;
-const byId = Object.fromEntries(W.map(w => [w.id, w]));
+const M = window.MAP;
+// Language: English source in wines.js, Thai overlay in wines.th.js (window.TH). W and byId hold
+// the wines in the current language and are rebuilt by applyLang().
+let W = window.WINES, byId = {};
+const isTh = () => state.lang === 'th' && !!window.TH;
+const L = (en, th) => isTh() ? th : en;
+const TH = () => isTh() ? window.TH : null;
+const loc = w => { const t = TH()?.wines?.[w.id]; return t ? { ...w, ...t } : w; };
+const lessons = () => window.LESSONS.map(l => ({ ...l, ...(TH()?.lessons?.[l.id] || {}) }));
+const quizItems = () => window.QUIZ.map((q, i) => ({ ...q, ...(TH()?.quiz?.[i] || {}), c: q.c }));
+const layerDefs = () => TH()?.layers || window.LAYERS;
+const layerWords = () => TH()?.layerWords || window.LAYER_WORDS;
+const aromaName = a => TH()?.aromas?.[a] || a;
+const aromaGroup = g => TH()?.aromaGroups?.[g] || g;
+const tierName = x => TH()?.tiers?.[x] || x;
+const geoName = g => TH()?.geo?.[g.n]?.[0] || g.n;
+const geoNote = g => TH()?.geo?.[g.n]?.[1] || g.note;
+const dialName = k => L(k[0].toUpperCase() + k.slice(1), { acidity: 'ความเปรี้ยว', tannin: 'แทนนิน', body: 'บอดี้', sweetness: 'ความหวาน', alcohol: 'แอลกอฮอล์' }[k]);
+const dialWord = v => L(DIAL_WORDS[v], ['ไม่มี', 'ต่ำ', 'ค่อนข้างต่ำ', 'กลาง', 'ค่อนข้างสูง', 'สูง'][v]);
+const slotName = s => s === 'evening' ? L('The evening', 'บรรยากาศคืนนั้น') : `${byId[s].n} · ${byId[s].region}`;
+const MONTH_NAMES = () => L('January February March April May June July August September October November December', 'มกราคม กุมภาพันธ์ มีนาคม เมษายน พฤษภาคม มิถุนายน กรกฎาคม สิงหาคม กันยายน ตุลาคม พฤศจิกายน ธันวาคม').split(' ');
+const MONTH_SHORT = () => L('J F M A M J J A S O N D', 'ม.ค. ก.พ. มี.ค. เม.ย. พ.ค. มิ.ย. ก.ค. ส.ค. ก.ย. ต.ค. พ.ย. ธ.ค.').split(' ');
 const view = document.getElementById('view');
 const DIALS = ['acidity', 'tannin', 'body', 'sweetness', 'alcohol'];
 const DIAL_WORDS = ['none', 'low', 'med-', 'medium', 'med+', 'high'];
-const SLOT_NAMES = { evening: 'The evening', ...Object.fromEntries(W.map(w => [w.id, `${w.n} · ${w.region}`])) };
+const SLOTS = ['evening', ...window.WINES.map(w => w.id)];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const state = { photos: [], mapVB: null, sel: null, clim: null, layers: { route: false, rivers: true, terrain: true, places: true, cities: true } };
+const state = { lang: new URLSearchParams(location.search).get('lang') || localStorage.getItem('khaan-lang') || 'en', photos: [], mapVB: null, sel: null, clim: null, layers: { route: false, rivers: true, terrain: true, places: true, cities: true } };
 
 /* ---------- small pieces ---------- */
 function glassSVG(w, size = 64) {
@@ -25,24 +45,24 @@ function dialsHTML(s, mine) {
   return `<div class="dials">${DIALS.map(k => {
     const v = s[k];
     const cells = [1, 2, 3, 4, 5].map(i => `<i class="${i <= v ? 'f' : ''}"></i>`).join('');
-    const m = mine && mine[k] != null ? `<span class="mine" style="left:calc(${(mine[k] / 5) * 100}% - 1.5px)" title="Your guess"></span>` : '';
-    return `<div class="dial"><span class="lab">${k[0].toUpperCase() + k.slice(1)}</span><div class="track">${cells}${m}</div><span class="val">${DIAL_WORDS[v]}</span></div>`;
+    const m = mine && mine[k] != null ? `<span class="mine" style="left:calc(${(mine[k] / 5) * 100}% - 1.5px)" title="${L('Your guess', 'ที่คุณเดา')}"></span>` : '';
+    return `<div class="dial"><span class="lab">${dialName(k)}</span><div class="track">${cells}${m}</div><span class="val">${dialWord(v)}</span></div>`;
   }).join('')}</div>`;
 }
 
 function photosFor(slot) { return state.photos.filter(p => p.slot === slot); }
 function stripHTML(slot) {
   const imgs = photosFor(slot).map(p => `<img src="photos/${p.id}.jpg" alt="${esc(p.caption || '')}" data-photo="${p.id}" loading="lazy">`).join('');
-  return `<div class="strip">${imgs}<button class="add-photo" data-upload="${slot}"><span>+</span>Add photo</button></div><div class="upload-status" data-status="${slot}"></div>`;
+  return `<div class="strip">${imgs}<button class="add-photo" data-upload="${slot}"><span>+</span>${L('Add photo', 'เพิ่มรูป')}</button></div><div class="upload-status" data-status="${slot}"></div>`;
 }
 
 // Funnel of four layers for one glass: band strength and the dots both show the weight.
 function layersHTML(w) {
-  return `<div class="layers">${window.LAYERS.map(([k, name], i) => {
+  return `<div class="layers">${layerDefs().map(([k, name], i) => {
     const [n, why] = w.layers[k];
     return `<div class="layer l${n}" style="margin:0 ${i * 4}%">
       <div class="layer-head"><span class="layer-name">${name}</span>
-        <span class="layer-weight">${'●'.repeat(n)}${'○'.repeat(3 - n)} ${window.LAYER_WORDS[n]}</span></div>
+        <span class="layer-weight">${'●'.repeat(n)}${'○'.repeat(3 - n)} ${layerWords()[n]}</span></div>
       <div class="layer-why">${esc(why)}</div></div>`;
   }).join('')}</div>`;
 }
@@ -52,53 +72,53 @@ function bindLayersDemo(root, startId) {
     const w = byId[id];
     box.innerHTML = `<div class="layer-picker">${W.map(x => `<button class="pick ${x.id === id ? 'on' : ''}" data-lw="${x.id}">${x.n}. ${esc(x.region)}</button>`).join('')}</div>
       <div class="layer-title">${glassSVG(w, 22)} <b>${esc(w.name)}</b></div>${layersHTML(w)}
-      <div class="layer-key">${window.LAYERS.map(([, n, d]) => `<div><b>${n}</b> — ${esc(d)}</div>`).join('')}</div>`;
+      <div class="layer-key">${layerDefs().map(([, n, d]) => `<div><b>${n}</b> — ${esc(d)}</div>`).join('')}</div>`;
     box.querySelectorAll('[data-lw]').forEach(b => b.onclick = e => { e.stopPropagation(); draw(b.dataset.lw); });
   };
   draw(startId);
 }
 
 // ---- climate card and charts (data loads lazily) ----
-const MONTHS = 'JFMAMJJASOND';
 const DOURO_NOTE = `The 4.5 km climate grid mixes the hot valley floor with the cooler hills around it, so it undersells the Douro. Typical July highs down by the river are about 29–31 °C, and the Pinhão weather station hit 47 °C in July 2022.`;
-function climateCardHTML(w) { return `<div id="climcard" data-w="${w.id}"><p class="muted">Loading climate…</p></div>`; }
+const douroNote = () => TH()?.douroNote || DOURO_NOTE;
+function climateCardHTML(w) { return `<div id="climcard" data-w="${w.id}"><p class="muted">${L('Loading climate…', 'กำลังโหลดข้อมูลภูมิอากาศ…')}</p></div>`; }
 function fillClimateCard(root) {
   const el = root.querySelector('#climcard'); if (!el) return;
   needClimate().then(C => {
     const w = byId[el.dataset.w], c = C.spots[w.id];
     el.innerHTML = `
       <div class="stat-row">
-        <div class="stat"><b>${c.gst} °C</b><span>Warmth · ${warmthClass(c.gst)}</span></div>
-        <div class="stat"><b>${c.rain} mm</b><span>Season rain · ${rainWord(c.rain)}</span></div>
-        <div class="stat"><b>${c.swing} °C</b><span>Day–night · ${swingWord(c.swing)}</span></div>
+        <div class="stat"><b>${c.gst} °C</b><span>${L('Warmth', 'ความอุ่น')} · ${warmthClass(c.gst)}</span></div>
+        <div class="stat"><b>${c.rain} ${L('mm', 'มม.')}</b><span>${L('Season rain', 'ฝนช่วงปลูก')} · ${rainWord(c.rain)}</span></div>
+        <div class="stat"><b>${c.swing} °C</b><span>${L('Day–night', 'ต่างกลางวัน–คืน')} · ${swingWord(c.swing)}</span></div>
       </div>
       <p>${esc(w.climate)}</p>
       <div class="clim-charts">${tempChart(c)}${rainChart(c)}</div>
-      <div class="tip" id="ctip">Tap a month.</div>
-      ${w.region === 'Douro' ? `<div class="note-box">${DOURO_NOTE}</div>` : ''}
-      <div class="dial-note">WorldClim 2.1 averages for 1970–2000. Summers today run warmer, often by 1–2 °C. <a href="#map/${w.id}">Explore the climate map →</a></div>`;
+      <div class="tip" id="ctip">${L('Tap a month.', 'แตะที่เดือนเพื่อดูตัวเลข')}</div>
+      ${w.region === 'Douro' ? `<div class="note-box">${douroNote()}</div>` : ''}
+      <div class="dial-note">${L('WorldClim 2.1 averages for 1970–2000. Summers today run warmer, often by 1–2 °C.', 'ค่าเฉลี่ยปี 1970–2000 จาก WorldClim 2.1 ฤดูร้อนทุกวันนี้อุ่นกว่านั้น มักราว 1–2 °C')} <a href="#map/${w.id}">${L('Explore the climate map →', 'ดูแผนที่ภูมิอากาศ →')}</a></div>`;
     const tip = el.querySelector('#ctip');
     el.querySelectorAll('[data-m]').forEach(h => {
       const show = () => { const m = +h.dataset.m;
         el.querySelectorAll('[data-m]').forEach(x => x.classList.toggle('on', x.dataset.m === h.dataset.m));
-        tip.innerHTML = `<b>${'January February March April May June July August September October November December'.split(' ')[m]}</b>: lows ${c.tmin[m]} °C, highs ${c.tmax[m]} °C, average ${c.tavg[m]} °C · ${c.prec[m]} mm rain`; };
+        tip.innerHTML = `<b>${MONTH_NAMES()[m]}</b>: ${L(`lows ${c.tmin[m]} °C, highs ${c.tmax[m]} °C, average ${c.tavg[m]} °C · ${c.prec[m]} mm rain`, `ต่ำสุด ${c.tmin[m]} °C สูงสุด ${c.tmax[m]} °C เฉลี่ย ${c.tavg[m]} °C · ฝน ${c.prec[m]} มม.`)}`; };
       h.addEventListener('pointerenter', show); h.addEventListener('click', show);
     });
-  }).catch(() => { el.innerHTML = '<p class="muted">Climate data did not load.</p>'; });
+  }).catch(() => { el.innerHTML = `<p class="muted">${L('Climate data did not load.', 'โหลดข้อมูลภูมิอากาศไม่สำเร็จ')}</p>`; });
 }
-function monthAxis(x, bw, y) { return [...MONTHS].map((m, i) => `<text x="${x(i) + bw / 2}" y="${y}" text-anchor="middle">${m}</text>`).join(''); }
+function monthAxis(x, bw, y) { return MONTH_SHORT().map((m, i) => `<text x="${x(i) + bw / 2}" y="${y}" text-anchor="middle"${isTh() ? ' style="font-size:7.5px"' : ''}>${m}</text>`).join(''); }
 function tempChart(c) {
   const Wd = 300, top = 14, Hh = 100, lo = -5, hi = 35, bw = Wd / 12;
   const x = i => i * bw, y = v => top + Hh - (v - lo) / (hi - lo) * Hh, cx = i => x(i) + bw / 2;
   const band = c.tmax.map((v, i) => `${cx(i)},${y(v)}`).join(' ') + ' ' + c.tmin.map((v, i) => `${cx(i)},${y(v)}`).reverse().join(' ');
   const line = c.tavg.map((v, i) => `${i ? 'L' : 'M'}${cx(i)},${y(v)}`).join(' ');
   const grid = [0, 10, 20, 30].map(v => `<line class="grid" x1="0" x2="${Wd}" y1="${y(v)}" y2="${y(v)}"/><text x="-4" y="${y(v) + 3}" text-anchor="end">${v}°</text>`).join('');
-  return `<div class="mini"><h4>Temperature by month</h4><svg viewBox="-22 0 ${Wd + 60} ${top + Hh + 18}" role="img" aria-label="Monthly temperature range">
-    <rect class="season" x="${x(3)}" y="${top}" width="${bw * 7}" height="${Hh}"/><text x="${x(3) + 4}" y="${top + 10}" class="season-l">growing season</text>
+  return `<div class="mini"><h4>${L('Temperature by month', 'อุณหภูมิรายเดือน')}</h4><svg viewBox="-22 0 ${Wd + 60} ${top + Hh + 18}" role="img" aria-label="Monthly temperature range">
+    <rect class="season" x="${x(3)}" y="${top}" width="${bw * 7}" height="${Hh}"/><text x="${x(3) + 4}" y="${top + 10}" class="season-l">${L('growing season', 'ฤดูปลูก')}</text>
     ${grid}<polygon class="tband" points="${band}"/><path class="tline" d="${line}"/>
-    <text x="${cx(11) + 8}" y="${y(c.tmax[11]) + 3}">high</text><text x="${cx(11) + 8}" y="${y(c.tavg[11]) + 3}">avg</text><text x="${cx(11) + 8}" y="${y(c.tmin[11]) + 6}">low</text>
+    <text x="${cx(11) + 8}" y="${y(c.tmax[11]) + 3}">${L('high', 'สูงสุด')}</text><text x="${cx(11) + 8}" y="${y(c.tavg[11]) + 3}">${L('avg', 'เฉลี่ย')}</text><text x="${cx(11) + 8}" y="${y(c.tmin[11]) + 6}">${L('low', 'ต่ำสุด')}</text>
     ${monthAxis(x, bw, top + Hh + 13)}
-    ${[...MONTHS].map((_, i) => `<rect class="hit" data-m="${i}" x="${x(i)}" y="0" width="${bw}" height="${top + Hh + 16}"/>`).join('')}
+    ${MONTH_SHORT().map((_, i) => `<rect class="hit" data-m="${i}" x="${x(i)}" y="0" width="${bw}" height="${top + Hh + 16}"/>`).join('')}
   </svg></div>`;
 }
 function rainChart(c) {
@@ -106,31 +126,31 @@ function rainChart(c) {
   const x = i => i * bw, y = v => top + Hh - v / max * Hh;
   const bars = c.prec.map((v, i) => { const h = top + Hh - y(v), r = Math.min(3, h / 2), x0 = x(i) + gap / 2, x1 = x(i) + bw - gap / 2, yt = y(v);
     return h > 0 ? `<path class="rbar" data-m="${i}" d="M${x0},${top + Hh} V${yt + r} Q${x0},${yt} ${x0 + r},${yt} H${x1 - r} Q${x1},${yt} ${x1},${yt + r} V${top + Hh} Z"/>` : ''; }).join('');
-  return `<div class="mini"><h4>Rain by month (mm)</h4><svg viewBox="-22 0 ${Wd + 60} ${top + Hh + 18}" role="img" aria-label="Monthly rainfall">
+  return `<div class="mini"><h4>${L('Rain by month (mm)', 'ฝนรายเดือน (มม.)')}</h4><svg viewBox="-22 0 ${Wd + 60} ${top + Hh + 18}" role="img" aria-label="Monthly rainfall">
     <line class="grid" x1="0" x2="${Wd}" y1="${y(100)}" y2="${y(100)}"/><text x="-4" y="${y(100) + 3}" text-anchor="end">100</text>
     ${bars}<line class="base" x1="0" x2="${Wd}" y1="${top + Hh}" y2="${top + Hh}"/>
     ${monthAxis(x, bw, top + Hh + 13)}
-    ${[...MONTHS].map((_, i) => `<rect class="hit" data-m="${i}" x="${x(i)}" y="0" width="${bw}" height="${top + Hh + 16}"/>`).join('')}
+    ${MONTH_SHORT().map((_, i) => `<rect class="hit" data-m="${i}" x="${x(i)}" y="0" width="${bw}" height="${top + Hh + 16}"/>`).join('')}
   </svg></div>`;
 }
 // Six glasses on the warmth scale, over the climate-class bands.
 function fillClimateCompare(root) {
   const el = root.querySelector('#climate-compare'); if (!el) return;
   needClimate().then(C => {
-    const lo = 12, hi = 20, Wd = 300, row = 26, top = 18, L = 92;
-    const x = v => L + (v - lo) / (hi - lo) * (Wd - L);
-    const bands = WARMTH_CLASSES.map(([lim, n, col], i) => {
+    const lo = 12, hi = 20, Wd = 300, row = 26, top = 18, left = 92;
+    const x = v => left + (v - lo) / (hi - lo) * (Wd - left);
+    const bands = WARMTH_CLASSES.map(([lim, , col], i) => { const n = warmthName(i);
       const a = Math.max(lo, i ? WARMTH_CLASSES[i - 1][0] : lo), b = Math.min(hi, lim);
       return `<rect x="${x(a)}" y="${top}" width="${x(b) - x(a)}" height="${row * 6}" fill="${col}" opacity=".18"/><text x="${(x(a) + x(b)) / 2}" y="${top - 5}" text-anchor="middle">${n}</text>`;
     }).join('');
     const bars = W.map((w, i) => { const v = C.spots[w.id].gst, yy = top + i * row + 6, x1 = x(v);
       return `<text x="0" y="${yy + 10}" class="rowl">${w.n}. ${esc(w.region)}</text>
-        <path class="cbar" d="M${L},${yy} H${x1 - 4} Q${x1},${yy} ${x1},${yy + 4} V${yy + 10} Q${x1},${yy + 14} ${x1 - 4},${yy + 14} H${L} Z"/>
+        <path class="cbar" d="M${left},${yy} H${x1 - 4} Q${x1},${yy} ${x1},${yy + 4} V${yy + 10} Q${x1},${yy + 14} ${x1 - 4},${yy + 14} H${left} Z"/>
         <text x="${x1 + 4}" y="${yy + 11}">${v}°</text>`; }).join('');
     const ticks = [12, 14, 16, 18, 20].map(v => `<text x="${x(v)}" y="${top + row * 6 + 13}" text-anchor="middle">${v}°</text>`).join('');
-    el.innerHTML = `<div class="mini compare"><h4>Growing-season warmth, tonight's six</h4>
+    el.innerHTML = `<div class="mini compare"><h4>${L("Growing-season warmth, tonight's six", 'ความอุ่นช่วงฤดูปลูกของไวน์ทั้งหกแก้ว')}</h4>
       <svg viewBox="0 0 ${Wd + 30} ${top + row * 6 + 18}" role="img" aria-label="Growing-season warmth of each glass">${bands}${bars}${ticks}</svg>
-      <div class="dial-note">The Douro glasses read low here: the grid mixes the hot valley with the hills. In reality the valley floor is hot.</div></div>`;
+      <div class="dial-note">${L('The Douro glasses read low here: the grid mixes the hot valley with the hills. In reality the valley floor is hot.', 'สองแก้วจาก Douro ดูต่ำกว่าความจริง เพราะข้อมูลแบบตารางเอาหุบเขาที่ร้อนไปเฉลี่ยกับเนินเขารอบๆ จริงๆ แล้วพื้นหุบเขาร้อนมาก')}</div></div>`;
   }).catch(() => {});
 }
 
@@ -174,15 +194,15 @@ function renderMap(sel) {
       <g id="pins"></g>
     </svg>
     <div class="map-tools">
-      <button class="chip primary" id="play">▶ Play the meal</button>
-      <button class="chip" id="layersbtn">Layers</button>
-      <button class="chip" id="fit">Fit all</button>
+      <button class="chip primary" id="play">${playLabel()}</button>
+      <button class="chip" id="layersbtn">${L('Layers', 'ชั้นข้อมูล')}</button>
+      <button class="chip" id="fit">${L('Fit all', 'ดูทั้งหมด')}</button>
       <div class="seg" role="group" aria-label="Climate layer">
-        <span>Climate</span>${CLIM_MODES.map(([k, n]) => `<button data-clim="${k}">${n}</button>`).join('')}
+        <span>${L('Climate', 'ภูมิอากาศ')}</span>${CLIM_MODES.map(([k, n, th]) => `<button data-clim="${k}">${L(n, th)}</button>`).join('')}
       </div>
       <div class="layer-panel" id="layerpanel" hidden>
-        ${[['route', 'Meal route'], ['rivers', 'Rivers'], ['terrain', 'Terrain'], ['places', 'Mountains & seas'], ['cities', 'Cities']]
-          .map(([k, n]) => `<label><input type="checkbox" data-layer="${k}"> ${n}</label>`).join('')}
+        ${[['route', 'Meal route', 'เส้นทางมื้อนี้'], ['rivers', 'Rivers', 'แม่น้ำ'], ['terrain', 'Terrain', 'ภูมิประเทศ'], ['places', 'Mountains & seas', 'ภูเขาและทะเล'], ['cities', 'Cities', 'เมือง']]
+          .map(([k, n, th]) => `<label><input type="checkbox" data-layer="${k}"> ${L(n, th)}</label>`).join('')}
       </div>
     </div>
     <div class="legend-climate" id="climlegend" hidden></div>
@@ -208,31 +228,34 @@ function renderMap(sel) {
   else if (state.sel) selectPin(state.sel, false);
 }
 
-const CLIM_MODES = [['warmth', 'Warmth'], ['rain', 'Rain'], ['swing', 'Day–night']];
+const CLIM_MODES = [['warmth', 'Warmth', 'ความอุ่น'], ['rain', 'Rain', 'ฝน'], ['swing', 'Day–night', 'กลางวัน–คืน']];
+const WARMTH_TH = ['เย็นเกินไป', 'เย็น', 'ปานกลาง', 'อุ่น', 'ร้อน'];
+const warmthName = i => L(WARMTH_CLASSES[i][1], WARMTH_TH[i]);
+const playLabel = () => L('▶ Play the meal', '▶ เล่นมื้ออาหาร');
 const WARMTH_CLASSES = [[13, 'Too cool', '#34465f'], [15, 'Cool', '#6da7ec'], [17, 'Intermediate', '#8a8780'], [19, 'Warm', '#e89a8f'], [Infinity, 'Hot', '#c73a39']];
-const warmthClass = t => WARMTH_CLASSES.find(([lim]) => t < lim)[1];
+const warmthClass = t => warmthName(WARMTH_CLASSES.findIndex(([lim]) => t < lim));
 const CLIM_LEGEND = {
-  warmth: () => `<b>Growing-season warmth</b><small>Average temperature, April–October</small>
-    <div class="classbar">${WARMTH_CLASSES.map(([lim, n, c], i) => `<span><i style="background:${c}"></i>${n.replace('Intermediate', 'Interm.')}<em>${i === 0 ? '<13' : lim === Infinity ? '19+' : `${WARMTH_CLASSES[i - 1][0]}–${lim}`}°</em></span>`).join('')}</div>`,
-  rain: () => `<b>Growing-season rain</b><small>Total, April–October</small>
-    <div class="grad" style="background:linear-gradient(90deg,#cde2fb,#6da7ec,#256abf,#0d366b)"></div><div class="ends"><span>100 mm</span><span>300</span><span>600</span><span>1000+</span></div>`,
-  swing: () => `<b>Summer day–night swing</b><small>July–August, daily high minus low</small>
+  warmth: () => `<b>${L('Growing-season warmth', 'ความอุ่นช่วงฤดูปลูก')}</b><small>${L('Average temperature, April–October', 'อุณหภูมิเฉลี่ย เมษายน–ตุลาคม')}</small>
+    <div class="classbar">${WARMTH_CLASSES.map(([lim, , c], i) => `<span><i style="background:${c}"></i>${warmthName(i).replace('Intermediate', 'Interm.')}<em>${i === 0 ? '<13' : lim === Infinity ? '19+' : `${WARMTH_CLASSES[i - 1][0]}–${lim}`}°</em></span>`).join('')}</div>`,
+  rain: () => `<b>${L('Growing-season rain', 'ฝนช่วงฤดูปลูก')}</b><small>${L('Total, April–October', 'รวม เมษายน–ตุลาคม')}</small>
+    <div class="grad" style="background:linear-gradient(90deg,#cde2fb,#6da7ec,#256abf,#0d366b)"></div><div class="ends"><span>100 ${L('mm', 'มม.')}</span><span>300</span><span>600</span><span>1000+</span></div>`,
+  swing: () => `<b>${L('Summer day–night swing', 'อุณหภูมิกลางวันต่างจากกลางคืนในหน้าร้อน')}</b><small>${L('July–August, daily high minus low', 'กรกฎาคม–สิงหาคม สูงสุดลบต่ำสุดของแต่ละวัน')}</small>
     <div class="grad" style="background:linear-gradient(90deg,#f6d7c4,#eda06f,#d95926,#8a2f0c)"></div><div class="ends"><span>6 °C</span><span>10</span><span>14</span><span>18+</span></div>`,
 };
 
 function setLayers() {
-  const L = state.layers, svg = mapEls.svg;
-  svg.querySelector('#route').style.display = L.route ? '' : 'none';
-  svg.querySelector('#rivers').style.display = L.rivers ? '' : 'none';
-  svg.querySelector('#relief').style.display = L.terrain ? '' : 'none';
+  const lay = state.layers, svg = mapEls.svg;
+  svg.querySelector('#route').style.display = lay.route ? '' : 'none';
+  svg.querySelector('#rivers').style.display = lay.rivers ? '' : 'none';
+  svg.querySelector('#relief').style.display = lay.terrain ? '' : 'none';
   const img = svg.querySelector('#climimg');
   if (state.clim) img.setAttribute('href', `layers/${state.clim}.png`);
   img.style.display = state.clim ? '' : 'none';
   const leg = view.querySelector('#climlegend');
   leg.hidden = !state.clim;
-  if (state.clim) leg.innerHTML = CLIM_LEGEND[state.clim]() + '<small class="src">Tap the map to read a spot · WorldClim 1970–2000</small>';
+  if (state.clim) leg.innerHTML = CLIM_LEGEND[state.clim]() + `<small class="src">${L('Tap the map to read a spot · WorldClim 1970–2000', 'แตะแผนที่เพื่ออ่านค่าจุดนั้น · WorldClim 1970–2000')}</small>`;
   if (state.clim) needClimate();
-  view.querySelectorAll('[data-layer]').forEach(b => b.checked = !!L[b.dataset.layer]);
+  view.querySelectorAll('[data-layer]').forEach(b => b.checked = !!lay[b.dataset.layer]);
   view.querySelectorAll('[data-clim]').forEach(b => b.classList.toggle('on', state.clim === b.dataset.clim));
   if (mapEls.vb) drawOverlay();
 }
@@ -258,18 +281,18 @@ function climateAtMap(x, y) {
   const i = gy * C.q + gx; if (C.gst[i] === -32768) return null;
   return { gst: C.gst[i] / 10, rain: C.rain[i], swing: C.swing[i] / 10 };
 }
-const rainWord = r => r < 300 ? 'dry' : r < 500 ? 'moderate' : 'wet';
-const swingWord = d => d >= 14 ? 'big' : d >= 10 ? 'moderate' : 'small';
+const rainWord = r => r < 300 ? L('dry', 'แห้ง') : r < 500 ? L('moderate', 'ปานกลาง') : L('wet', 'ชื้น');
+const swingWord = d => d >= 14 ? L('big', 'มาก') : d >= 10 ? L('moderate', 'ปานกลาง') : L('small', 'น้อย');
 function showReadout(html) { const r = view.querySelector('#readout'); if (!r) return; r.innerHTML = html + '<button class="close" aria-label="Close">×</button>'; r.hidden = false; r.querySelector('.close').onclick = hideReadout; }
 function hideReadout() { const r = view.querySelector('#readout'); if (r) r.hidden = true; }
 function mapTap(x, y) {
   const c = climateAtMap(x, y);
   if (!c) { hideReadout(); return; }
-  showReadout(`<div class="ro-title">This spot</div>
+  showReadout(`<div class="ro-title">${L('This spot', 'จุดนี้')}</div>
     <div class="ro-grid">
-      <div><b>${c.gst.toFixed(1)} °C</b><span>warmth · ${warmthClass(c.gst)}</span></div>
-      <div><b>${c.rain} mm</b><span>season rain · ${rainWord(c.rain)}</span></div>
-      <div><b>${c.swing.toFixed(1)} °C</b><span>day–night · ${swingWord(c.swing)}</span></div>
+      <div><b>${c.gst.toFixed(1)} °C</b><span>${L('warmth', 'ความอุ่น')} · ${warmthClass(c.gst)}</span></div>
+      <div><b>${c.rain} ${L('mm', 'มม.')}</b><span>${L('season rain', 'ฝนช่วงปลูก')} · ${rainWord(c.rain)}</span></div>
+      <div><b>${c.swing.toFixed(1)} °C</b><span>${L('day–night', 'กลางวัน–คืน')} · ${swingWord(c.swing)}</span></div>
     </div>`);
 }
 
@@ -363,7 +386,7 @@ function drawOverlay() {
   if (state.layers.places) M.geo.forEach((g, i) => {
     if (g.z > tier) return;
     const fs = (g.t === 'sea' ? 13 : 11) * s;
-    lbl.push(`<text class="geo ${g.t}" data-geo="${i}" x="${g.at[0]}" y="${g.at[1]}" text-anchor="middle" style="font-size:${fs}px;stroke-width:${3 * s}px">${esc(g.n)}</text>`);
+    lbl.push(`<text class="geo ${g.t}" data-geo="${i}" x="${g.at[0]}" y="${g.at[1]}" text-anchor="middle" style="font-size:${fs}px;stroke-width:${3 * s}px">${esc(geoName(g))}</text>`);
   });
   mapEls.labels.innerHTML = lbl.join('');
   // scale bar: a round number of km close to 90 px
@@ -406,7 +429,7 @@ function bindMapGestures() {
     if (pts.size || moved >= 6 || e.target.closest('.sheet, .map-tools, .pin, .readout, .legend-climate')) return;
     const hit = document.elementFromPoint(e.clientX, e.clientY); // pointer capture retargets the event to the wrapper
     const geo = hit && hit.closest('[data-geo]');
-    if (geo) { const g = M.geo[+geo.dataset.geo]; closeSheet(); showReadout(`<div class="ro-title">${esc(g.n)}</div><p>${esc(g.note)}</p>`); return; }
+    if (geo) { const g = M.geo[+geo.dataset.geo]; closeSheet(); showReadout(`<div class="ro-title">${esc(geoName(g))}</div><p>${esc(geoNote(g))}</p>`); return; }
     view.querySelector('#layerpanel').hidden = true;
     if (state.clim) { closeSheet(); const [x, y] = toMap(e.clientX, e.clientY); mapTap(x, y); return; }
     hideReadout(); closeSheet();
@@ -428,10 +451,10 @@ function selectPin(id, zoom) {
     <div class="row">
       ${glassSVG(w, 40)}
       <div style="flex:1;min-width:0">
-        <div class="meta">Glass ${w.n} of 6 · ${esc(w.region)}, ${esc(w.country)}</div>
+        <div class="meta">${L(`Glass ${w.n} of 6`, `แก้วที่ ${w.n} จาก 6`)} · ${esc(w.region)}, ${esc(w.country)}</div>
         <h3>${esc(w.name)} <span class="muted" style="font-size:.85rem">${w.vintage}</span></h3>
         <div class="meta">${esc(w.grapes)}</div>
-        <div class="course">with ${esc(w.course)}</div>
+        <div class="course">${L('with', 'คู่กับ')} ${esc(w.course)}</div>
       </div>
       <button class="close" aria-label="Close">×</button>
     </div>
@@ -439,8 +462,8 @@ function selectPin(id, zoom) {
     <div class="sheet-clim" id="sheetclim"></div>
     <div class="actions">
       <button class="btn ghost" data-go="${prev ? prev.id : ''}" ${prev ? '' : 'disabled'} aria-label="Previous glass">‹</button>
-      <a class="btn gold" href="#wine/${id}">Open the lesson</a>
-      <a class="btn" href="#coach/${id}">Taste it</a>
+      <a class="btn gold" href="#wine/${id}">${L('Open the lesson', 'เปิดบทเรียน')}</a>
+      <a class="btn" href="#coach/${id}">${L('Taste it', 'ลองชิม')}</a>
       <button class="btn ghost" data-go="${next ? next.id : ''}" ${next ? '' : 'disabled'} aria-label="Next glass">›</button>
     </div>`;
   sheet.classList.add('open');
@@ -448,7 +471,7 @@ function selectPin(id, zoom) {
   sheet.querySelector('.close').onclick = closeSheet;
   needClimate().then(C => {
     const c = C.spots[id], el = sheet.querySelector('#sheetclim');
-    if (el && state.sel === id) el.innerHTML = `<span><b>${c.gst} °C</b> ${warmthClass(c.gst).toLowerCase()}</span><span><b>${c.rain} mm</b> season rain</span><span><b>${c.swing} °C</b> day–night</span>`;
+    if (el && state.sel === id) el.innerHTML = `<span><b>${c.gst} °C</b> ${warmthClass(c.gst).toLowerCase()}</span><span><b>${c.rain} ${L('mm', 'มม.')}</b> ${L('season rain', 'ฝนช่วงปลูก')}</span><span><b>${c.swing} °C</b> ${L('day–night', 'กลางวัน–คืน')}</span>`;
   }).catch(() => {});
   sheet.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { stopPlay(); b.dataset.go && selectPin(b.dataset.go, true); });
   drawOverlay();
@@ -461,7 +484,7 @@ function selectPin(id, zoom) {
 function closeSheet() { state.sel = null; const s = view.querySelector('#sheet'); s && s.classList.remove('open'); mapEls && drawOverlay(); }
 
 async function playMeal() {
-  const btn = view.querySelector('#play'); btn.textContent = '■ Stop';
+  const btn = view.querySelector('#play'); btn.textContent = L('■ Stop', '■ หยุด');
   state.layers.route = true; setLayers();
   const token = playTimer = {};
   const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -477,7 +500,7 @@ async function playMeal() {
 }
 function stopPlay() {
   playTimer = null;
-  const b = document.getElementById('play'); if (b) b.textContent = '▶ Play the meal';
+  const b = document.getElementById('play'); if (b) b.textContent = playLabel();
 }
 
 /* ================= WINE ================= */
@@ -495,60 +518,61 @@ function renderWine(id) {
     <div class="hero">
       ${glassSVG(w, 70)}
       <div>
-        <div class="kicker">Glass ${w.n} · ${esc(w.style)}</div>
+        <div class="kicker">${L('Glass', 'แก้วที่')} ${w.n} · ${esc(w.style)}</div>
         <h1>${esc(w.name)}</h1>
         <div class="sub">${esc(w.producer)} · ${w.vintage}</div>
       </div>
     </div>
     <dl class="facts">
-      <div><dt>Grape</dt><dd>${esc(w.grapes)}</dd></div>
-      <div><dt>Where</dt><dd>${esc(w.region)}, ${esc(w.country)}<br><span class="muted">${esc(w.sub)}</span></dd></div>
-      <div><dt>Style</dt><dd>${esc(w.style)}</dd></div>
-      <div><dt>Alcohol</dt><dd>~${w.abv}%</dd></div>
-      <div class="wide"><dt>Paired with</dt><dd>${esc(w.course)}<br><span class="muted">${esc(w.dish)}</span></dd></div>
+      <div><dt>${L('Grape', 'องุ่น')}</dt><dd>${esc(w.grapes)}</dd></div>
+      <div><dt>${L('Where', 'แหล่งผลิต')}</dt><dd>${esc(w.region)}, ${esc(w.country)}<br><span class="muted">${esc(w.sub)}</span></dd></div>
+      <div><dt>${L('Style', 'สไตล์')}</dt><dd>${esc(w.style)}</dd></div>
+      <div><dt>${L('Alcohol', 'แอลกอฮอล์')}</dt><dd>~${w.abv}%</dd></div>
+      <div class="wide"><dt>${L('Paired with', 'จับคู่กับ')}</dt><dd>${esc(w.course)}<br><span class="muted">${esc(w.dish)}</span></dd></div>
     </dl>
     ${stripHTML(w.id)}
 
-    <h2>What shapes this glass</h2>
-    <div class="card">${layersHTML(w)}<div class="dial-note">Top to bottom: grape → climate & region → maker → vineyard & year. <a href="#learn">How the layers work</a></div></div>
+    <h2>${L('What shapes this glass', 'อะไรทำให้แก้วนี้เป็นแบบนี้')}</h2>
+    <div class="card">${layersHTML(w)}<div class="dial-note">${L('Top to bottom: grape → climate & region → maker → vineyard & year.', 'จากบนลงล่าง: องุ่น → ภูมิอากาศและแหล่ง → ผู้ผลิต → แปลงปลูกและปี')} <a href="#learn">${L('How the layers work', 'ชั้นเหล่านี้ทำงานอย่างไร')}</a></div></div>
 
-    <h2>Climate</h2>
+    <h2>${L('Climate', 'ภูมิอากาศ')}</h2>
     <div class="card">${climateCardHTML(w)}</div>
 
-    <h2>Structure</h2>
-    <div class="card">${dialsHTML(w.s)}<div class="dial-note">0–5, my read of the style. ${w.bubbles ? 'Plus bubbles.' : ''}</div></div>
+    <h2>${L('Structure', 'โครงสร้าง')}</h2>
+    <div class="card">${dialsHTML(w.s)}<div class="dial-note">${L('0–5, my read of the style.', 'สเกล 0–5 ประเมินจากสไตล์ของไวน์')} ${w.bubbles ? L('Plus bubbles.', 'และมีฟอง') : ''}</div></div>
 
-    <h2>Reading the card</h2>
+    <h2>${L('Reading the card', 'อ่านการ์ดไวน์')}</h2>
     <div class="card">
-      <div class="menu-text">${menu}</div>
-      <div class="decode-out" id="decode">Tap an underlined phrase to hear what the sommelier means.</div>
+      ${isTh() ? '<p class="muted" style="margin-top:0">การ์ดของร้านเป็นภาษาอังกฤษ แตะวลีที่ขีดเส้นใต้เพื่ออ่านคำอธิบายภาษาไทย</p>' : ''}
+      <div class="menu-text" lang="en">${menu}</div>
+      <div class="decode-out" id="decode">${L('Tap an underlined phrase to hear what the sommelier means.', 'แตะวลีที่ขีดเส้นใต้เพื่อดูว่าซอมเมอลิเยร์หมายถึงอะไร')}</div>
     </div>
 
-    <h2>Aromas</h2>
+    <h2>${L('Aromas', 'กลิ่น')}</h2>
     <div class="card">
-      <div class="aromas">${w.aromas.map(([a, t]) => `<span class="aroma ${t}">${esc(a)}<small>${t}</small></span>`).join('')}</div>
-      <div class="dial-note">Solid = from the grape · dashed = from winemaking · dotted = from age. <a href="#learn">Why tiers matter</a></div>
+      <div class="aromas">${w.aromas.map(([a, t]) => `<span class="aroma ${t}">${esc(aromaName(a))}<small>${esc(tierName(t))}</small></span>`).join('')}</div>
+      <div class="dial-note">${L('Solid = from the grape · dashed = from winemaking · dotted = from age.', 'เส้นทึบ = จากองุ่น · เส้นประ = จากการทำไวน์ · จุดไข่ปลา = จากการบ่ม')} <a href="#learn">${L('Why tiers matter', 'ทำไมระดับของกลิ่นถึงสำคัญ')}</a></div>
     </div>
 
-    <h2>The place</h2>
-    <div class="card"><p>${w.place}</p><p><a href="#map/${w.id}">See it on the map →</a></p></div>
+    <h2>${L('The place', 'แหล่งปลูก')}</h2>
+    <div class="card"><p>${w.place}</p><p><a href="#map/${w.id}">${L('See it on the map →', 'ดูบนแผนที่ →')}</a></p></div>
 
-    <h2>How it's made</h2>
+    <h2>${L("How it's made", 'วิธีทำ')}</h2>
     <div class="card"><p>${w.making}</p></div>
 
     ${w.extra ? `<h2>${esc(w.extra.title)}</h2><div class="card lesson-like">${w.extra.html}</div>` : ''}
 
-    <h2>Why this dish</h2>
+    <h2>${L('Why this dish', 'ทำไมถึงคู่กับจานนี้')}</h2>
     <div class="card"><p class="muted" style="margin-top:0">${esc(w.course)} · ${esc(w.dish)}</p><p>${w.pairing}</p></div>
 
-    <h2>Say it like a somm</h2>
+    <h2>${L('Say it like a somm', 'พูดแบบซอมเมอลิเยร์')}</h2>
     <div class="somm">${esc(w.somm)}</div>
     <div class="remember" style="margin-top:16px">★ <span>${esc(w.remember)}</span></div>
 
     <div class="pager">
       ${prev ? `<a class="btn" href="#wine/${prev.id}">‹ ${prev.n}. ${esc(prev.region)}</a>` : '<span></span>'}
-      <a class="btn gold" href="#coach/${w.id}">Taste it</a>
-      ${next ? `<a class="btn" href="#wine/${next.id}">${next.n}. ${esc(next.region)} ›</a>` : `<a class="btn" href="#quiz">Quiz ›</a>`}
+      <a class="btn gold" href="#coach/${w.id}">${L('Taste it', 'ลองชิม')}</a>
+      ${next ? `<a class="btn" href="#wine/${next.id}">${next.n}. ${esc(next.region)} ›</a>` : `<a class="btn" href="#quiz">${L('Quiz ›', 'ควิซ ›')}</a>`}
     </div>`;
   fillClimateCard(view);
   const out = view.querySelector('#decode');
@@ -582,32 +606,32 @@ const GLOSSARY = [
 
 function renderLearn() {
   view.innerHTML = `
-    <h1>Think like a sommelier</h1>
-    <p class="lead">Six ideas that explain tonight's six glasses. Tap a heading to open it.</p>
-    ${window.LESSONS.map((l, i) => `
+    <h1>${L('Think like a sommelier', 'คิดแบบซอมเมอลิเยร์')}</h1>
+    <p class="lead">${L("Six ideas that explain tonight's six glasses. Tap a heading to open it.", 'หกแนวคิดที่อธิบายไวน์ทั้งหกแก้วของมื้อนี้ แตะหัวข้อเพื่อเปิดอ่าน')}</p>
+    ${lessons().map((l, i) => `
       <div class="card lesson" data-l="${l.id}">
         <h3><span class="idx">${i + 1}</span>${esc(l.title)}</h3>
-        <div class="body">${l.body}<div class="try">Try it: ${esc(l.try)}</div></div>
+        <div class="body">${l.body}<div class="try">${L('Try it:', 'ลองดู:')} ${esc(l.try)}</div></div>
       </div>`).join('')}
 
-    <h2>The arc of the meal</h2>
-    <p class="muted">Each chart is one dial across the six glasses, in the order served. Tap a bar.</p>
+    <h2>${L('The arc of the meal', 'จังหวะของมื้ออาหาร')}</h2>
+    <p class="muted">${L('Each chart is one dial across the six glasses, in the order served. Tap a bar.', 'แต่ละกราฟคือหนึ่งมิติของรสชาติ ไล่ตามลำดับที่เสิร์ฟทั้งหกแก้ว แตะที่แท่งเพื่อดูค่า')}</p>
     <div class="card">
       <div class="multiples">${DIALS.map(miniChart).join('')}</div>
       <div class="tip" id="tip">&nbsp;</div>
-      <details><summary>Show as a table</summary>
-        <table class="data"><tr><th>Glass</th>${DIALS.map(d => `<th>${d.slice(0, 4)}.</th>`).join('')}</tr>
+      <details><summary>${L('Show as a table', 'ดูเป็นตาราง')}</summary>
+        <table class="data"><tr><th>${L('Glass', 'แก้ว')}</th>${DIALS.map(d => `<th>${isTh() ? dialName(d) : d.slice(0, 4) + '.'}</th>`).join('')}</tr>
         ${W.map(w => `<tr><td>${w.n}. ${esc(w.region)}</td>${DIALS.map(d => `<td>${w.s[d]}</td>`).join('')}</tr>`).join('')}</table>
       </details>
     </div>
 
-    <h2>Grape cheat sheet</h2>
+    <h2>${L('Grape cheat sheet', 'สรุปองุ่นแบบจำง่าย')}</h2>
     <div class="card">
       ${W.map(w => `<p>${numBadge(w)} <b>${esc(w.remember)}</b></p>`).join('')}
     </div>
 
-    <h2>Glossary</h2>
-    <dl class="card gloss">${GLOSSARY.map(([t, d]) => `<dt>${esc(t)}</dt><dd>${esc(d)}</dd>`).join('')}</dl>
+    <h2>${L('Glossary', 'อภิธานศัพท์')}</h2>
+    <dl class="card gloss">${(TH()?.glossary || GLOSSARY).map(([t, d]) => `<dt>${esc(t)}</dt><dd>${esc(d)}</dd>`).join('')}</dl>
   `;
   view.querySelectorAll('.lesson h3').forEach(h => h.onclick = () => h.parentElement.classList.toggle('open'));
   bindLayersDemo(view, 'uivo');
@@ -618,7 +642,7 @@ function renderLearn() {
     const show = () => {
       const w = byId[h.dataset.w], d = h.dataset.d;
       view.querySelectorAll('.mini .bar').forEach(b => b.classList.toggle('hl', b.dataset.w === w.id));
-      tip.innerHTML = `${numBadge(w)} <b>${esc(w.region)}</b> · ${esc(w.name)}: ${d} ${w.s[d]}/5 (${DIAL_WORDS[w.s[d]]})`;
+      tip.innerHTML = `${numBadge(w)} <b>${esc(w.region)}</b> · ${esc(w.name)}: ${dialName(d)} ${w.s[d]}/5 (${dialWord(w.s[d])})`;
     };
     h.addEventListener('pointerenter', show); h.addEventListener('click', show);
   });
@@ -635,7 +659,7 @@ function miniChart(dial) {
       <text x="${x + bw / 2}" y="${top + H + 13}" text-anchor="middle">${w.n}</text>
       <rect class="hit" data-w="${w.id}" data-d="${dial}" x="${x - gap / 2}" y="0" width="${bw + gap}" height="${top + H + 16}"/>`;
   }).join('');
-  return `<div class="mini"><h4>${dial[0].toUpperCase() + dial.slice(1)}</h4>
+  return `<div class="mini"><h4>${dialName(dial)}</h4>
     <svg viewBox="0 0 150 86" role="img" aria-label="${dial} by glass">
       <line class="grid" x1="0" x2="150" y1="${top}" y2="${top}"/>
       <text x="150" y="${top - 2}" text-anchor="end">5</text>
@@ -670,6 +694,8 @@ const STEP_TIPS = [
   'Swirl, then take short sniffs. Name a fruit first, then ask: anything from winemaking (bread, cream, vanilla)? Anything from age (nuts, leather)?',
   'Take a decent sip and move it around. Wait for your mouth to water (acid), feel your gums (tannin), notice the weight (body) and warmth (alcohol).',
 ];
+const DIAL_HINTS = { acidity: 'How much does your mouth water?', tannin: 'Do your gums feel dry, like strong tea?', body: 'Skim milk → whole milk → cream', sweetness: 'Real sugar on the tongue tip, not fruit smell', alcohol: 'Warmth at the back of the throat' };
+const colourName = n => TH()?.colours?.[n] || n;
 function coachState() { try { return JSON.parse(localStorage.getItem('khaan-coach')) || {}; } catch { return {}; } }
 function saveCoach(all) { localStorage.setItem('khaan-coach', JSON.stringify(all)); }
 
@@ -677,18 +703,19 @@ function renderCoach(id) {
   const w = byId[id] || byId[location.hash.split('/')[1]] || W[0];
   const all = coachState(), st = all[w.id] || (all[w.id] = { step: 0, colour: null, aromas: [], s: { acidity: 3, tannin: 2, body: 3, sweetness: 0, alcohol: 3 } });
   const save = () => saveCoach(all);
-  const steps = ['Look', 'Smell', 'Taste', 'Compare'];
+  const steps = [L('Look', 'ดู'), L('Smell', 'ดม'), L('Taste', 'ชิม'), L('Compare', 'เทียบ')];
+  const tips = TH()?.stepTips || STEP_TIPS;
   let body = '';
   if (st.step === 0) {
-    body = `<h2>1 · Look</h2><div class="tip-box">${STEP_TIPS[0]}</div>
-      <div class="swatches">${COLOURS.map(([n, c]) => `<button class="swatch ${st.colour === n ? 'on' : ''}" data-c="${n}"><i style="background:${c}"></i>${n}</button>`).join('')}</div>`;
+    body = `<h2>1 · ${steps[0]}</h2><div class="tip-box">${tips[0]}</div>
+      <div class="swatches">${COLOURS.map(([n, c]) => `<button class="swatch ${st.colour === n ? 'on' : ''}" data-c="${n}"><i style="background:${c}"></i>${esc(colourName(n))}</button>`).join('')}</div>`;
   } else if (st.step === 1) {
-    body = `<h2>2 · Smell</h2><div class="tip-box">${STEP_TIPS[1]}</div>
-      ${Object.entries(window.AROMAS).map(([g, list]) => `<div class="pick-group"><h4>${g}</h4>${list.map(a => `<button class="pick ${st.aromas.includes(a) ? 'on' : ''}" data-a="${esc(a)}">${esc(a)}</button>`).join('')}</div>`).join('')}`;
+    body = `<h2>2 · ${steps[1]}</h2><div class="tip-box">${tips[1]}</div>
+      ${Object.entries(window.AROMAS).map(([g, list]) => `<div class="pick-group"><h4>${esc(aromaGroup(g))}</h4>${list.map(a => `<button class="pick ${st.aromas.includes(a) ? 'on' : ''}" data-a="${esc(a)}">${esc(aromaName(a))}</button>`).join('')}</div>`).join('')}`;
   } else if (st.step === 2) {
-    const hints = { acidity: 'How much does your mouth water?', tannin: 'Do your gums feel dry, like strong tea?', body: 'Skim milk → whole milk → cream', sweetness: 'Real sugar on the tongue tip, not fruit smell', alcohol: 'Warmth at the back of the throat' };
-    body = `<h2>3 · Taste</h2><div class="tip-box">${STEP_TIPS[2]}</div>
-      ${DIALS.map(d => `<div class="slider"><label>${d[0].toUpperCase() + d.slice(1)} <span id="v-${d}">${DIAL_WORDS[st.s[d]]}</span></label>
+    const hints = TH()?.dialHints || DIAL_HINTS;
+    body = `<h2>3 · ${steps[2]}</h2><div class="tip-box">${tips[2]}</div>
+      ${DIALS.map(d => `<div class="slider"><label>${dialName(d)} <span id="v-${d}">${dialWord(st.s[d])}</span></label>
         <small>${hints[d]}</small><input type="range" min="0" max="5" step="1" value="${st.s[d]}" data-d="${d}"></div>`).join('')}`;
   } else {
     const ref = w.aromas.map(a => a[0]);
@@ -698,33 +725,35 @@ function renderCoach(id) {
     const close = DIALS.filter(d => Math.abs(st.s[d] - w.s[d]) <= 1).length;
     const pts = (colourOk ? 1 : 0) + hits.length + close;
     const max = 1 + ref.length + 5;
-    const verdict = pts / max > .7 ? 'Sommelier in the making.' : pts / max > .45 ? 'Good palate. The misses are where to focus next glass.' : 'Everyone starts here. Notice the dials you were furthest off.';
-    body = `<h2>4 · Compare</h2>
+    const verdict = pts / max > .7 ? L('Sommelier in the making.', 'แววซอมเมอลิเยร์มาแล้ว')
+      : pts / max > .45 ? L('Good palate. The misses are where to focus next glass.', 'ลิ้นดีทีเดียว จุดที่พลาดคือสิ่งที่ควรโฟกัสในแก้วถัดไป')
+      : L('Everyone starts here. Notice the dials you were furthest off.', 'ทุกคนเริ่มจากตรงนี้ ลองสังเกตมิติที่คุณเดาห่างที่สุด');
+    body = `<h2>4 · ${steps[3]}</h2>
       <div class="card"><div class="score">${pts} / ${max}</div><p>${verdict}</p></div>
-      <h3>Colour</h3><div class="card"><p>You said <b>${esc(st.colour || '—')}</b>, the usual call is <b>${TRUE_COLOUR[w.id]}</b> ${colourOk ? '✓' : ''}</p><p>${COLOUR_WHY[w.id]}</p></div>
-      <h3>Aromas</h3><div class="card">
-        <div class="key"><span><i style="border:1px solid #6cc070;background:#6cc0701f"></i>you got it</span><span><i style="border:1px dashed #a3383f"></i>on the card, you missed</span><span><i style="border:1px solid #998b80;opacity:.6"></i>yours, not on the card</span></div>
-        ${ref.map(a => `<span class="pick ${st.aromas.includes(a) ? 'hit' : 'miss'}">${esc(a)}</span>`).join('')}
-        ${st.aromas.filter(a => !ref.includes(a)).map(a => `<span class="pick extra">${esc(a)}</span>`).join('')}
-        <p class="dial-note">Extras aren't wrong. Your nose might be right and the card brief. Note them.</p></div>
-      <h3>Structure</h3><div class="card">${dialsHTML(w.s, st.s)}
-        <div class="key"><span><i style="background:#c9a46a"></i>sommelier's read</span><span><i style="background:#f3ebe0;width:3px"></i>your guess</span></div>
-        <p class="dial-note">Total distance ${off} (0 is perfect). ${DIALS.filter(d => Math.abs(st.s[d] - w.s[d]) >= 2).map(d => `Recheck ${d}.`).join(' ')}</p></div>`;
+      <h3>${L('Colour', 'สี')}</h3><div class="card"><p>${L('You said', 'คุณตอบ')} <b>${esc(st.colour ? colourName(st.colour) : '—')}</b>${L(', the usual call is', ' ส่วนคำตอบทั่วไปคือ')} <b>${esc(colourName(TRUE_COLOUR[w.id]))}</b> ${colourOk ? '✓' : ''}</p><p>${TH()?.colourWhy?.[w.id] || COLOUR_WHY[w.id]}</p></div>
+      <h3>${L('Aromas', 'กลิ่น')}</h3><div class="card">
+        <div class="key"><span><i style="border:1px solid #6cc070;background:#6cc0701f"></i>${L('you got it', 'คุณได้กลิ่นนี้')}</span><span><i style="border:1px dashed #a3383f"></i>${L('on the card, you missed', 'อยู่บนการ์ด แต่คุณพลาด')}</span><span><i style="border:1px solid #998b80;opacity:.6"></i>${L('yours, not on the card', 'ของคุณเอง ไม่มีบนการ์ด')}</span></div>
+        ${ref.map(a => `<span class="pick ${st.aromas.includes(a) ? 'hit' : 'miss'}">${esc(aromaName(a))}</span>`).join('')}
+        ${st.aromas.filter(a => !ref.includes(a)).map(a => `<span class="pick extra">${esc(aromaName(a))}</span>`).join('')}
+        <p class="dial-note">${L("Extras aren't wrong. Your nose might be right and the card brief. Note them.", 'กลิ่นที่เกินมาไม่ได้ผิด จมูกคุณอาจถูกแต่การ์ดเขียนไว้สั้น จดไว้ก่อน')}</p></div>
+      <h3>${L('Structure', 'โครงสร้าง')}</h3><div class="card">${dialsHTML(w.s, st.s)}
+        <div class="key"><span><i style="background:#c9a46a"></i>${L("sommelier's read", 'ซอมเมอลิเยร์ประเมิน')}</span><span><i style="background:#f3ebe0;width:3px"></i>${L('your guess', 'ที่คุณเดา')}</span></div>
+        <p class="dial-note">${L(`Total distance ${off} (0 is perfect).`, `ห่างรวม ${off} (0 คือตรงเป๊ะ)`)} ${DIALS.filter(d => Math.abs(st.s[d] - w.s[d]) >= 2).map(d => L(`Recheck ${d}.`, `ลองชิม${dialName(d)}อีกครั้ง`)).join(' ')}</p></div>`;
   }
   const nextW = W[w.n];
   view.innerHTML = `
     <div class="wine-picker">${W.map(x => `<a href="#coach/${x.id}" class="${x.id === w.id ? 'on' : ''}">${numBadge(x)}${esc(x.region)}</a>`).join('')}</div>
-    <div class="hero">${glassSVG(w, 46)}<div><div class="kicker">Tasting coach · glass ${w.n}</div><h1 style="font-size:1.5rem">${esc(w.name)}</h1></div></div>
+    <div class="hero">${glassSVG(w, 46)}<div><div class="kicker">${L('Tasting coach · glass', 'โค้ชการชิม · แก้วที่')} ${w.n}</div><h1 style="font-size:1.5rem">${esc(w.name)}</h1></div></div>
     <details class="card howto" ${localStorage.getItem('khaan-howto-seen') ? '' : 'open'}>
-      <summary>How to taste: holding, sipping, breathing</summary>
-      <ol>${HOW_TO_TASTE.map(([t, d]) => `<li><b>${t}.</b> ${d}</li>`).join('')}</ol>
+      <summary>${L('How to taste: holding, sipping, breathing', 'วิธีชิม: การถือแก้ว จิบ และหายใจ')}</summary>
+      <ol>${(TH()?.howToTaste || HOW_TO_TASTE).map(([t, d]) => `<li><b>${t}.</b> ${d}</li>`).join('')}</ol>
     </details>
     <div class="steps">${steps.map((s, i) => `<span class="${i <= st.step ? 'on' : ''}" title="${s}"></span>`).join('')}</div>
     ${body}
     <div class="pager">
-      ${st.step > 0 ? '<button class="btn" id="back">‹ Back</button>' : '<span></span>'}
-      ${st.step < 3 ? `<button class="btn gold" id="fwd">${st.step === 2 ? 'Reveal' : 'Next'} ›</button>`
-        : `<button class="btn" id="redo">Start again</button>${nextW ? `<a class="btn gold" href="#coach/${nextW.id}">Glass ${nextW.n} ›</a>` : '<a class="btn gold" href="#quiz">Quiz ›</a>'}`}
+      ${st.step > 0 ? `<button class="btn" id="back">‹ ${L('Back', 'ย้อนกลับ')}</button>` : '<span></span>'}
+      ${st.step < 3 ? `<button class="btn gold" id="fwd">${st.step === 2 ? L('Reveal', 'เฉลย') : L('Next', 'ถัดไป')} ›</button>`
+        : `<button class="btn" id="redo">${L('Start again', 'เริ่มใหม่')}</button>${nextW ? `<a class="btn gold" href="#coach/${nextW.id}">${L('Glass', 'แก้วที่')} ${nextW.n} ›</a>` : `<a class="btn gold" href="#quiz">${L('Quiz ›', 'ควิซ ›')}</a>`}`}
     </div>`;
   view.querySelectorAll('.swatch').forEach(b => b.onclick = () => { st.colour = b.dataset.c; save(); renderCoach(w.id); });
   view.querySelectorAll('.pick[data-a]').forEach(b => b.onclick = () => {
@@ -732,7 +761,7 @@ function renderCoach(id) {
     b.classList.toggle('on'); save();
   });
   view.querySelectorAll('input[type=range]').forEach(r => r.oninput = () => {
-    st.s[r.dataset.d] = +r.value; view.querySelector('#v-' + r.dataset.d).textContent = DIAL_WORDS[+r.value]; save();
+    st.s[r.dataset.d] = +r.value; view.querySelector('#v-' + r.dataset.d).textContent = dialWord(+r.value); save();
   });
   view.querySelector('.howto').addEventListener('toggle', e => { if (!e.target.open) localStorage.setItem('khaan-howto-seen', '1'); });
   const go = d => { st.step = Math.max(0, Math.min(3, st.step + d)); save(); renderCoach(w.id); window.scrollTo(0, 0); };
@@ -745,30 +774,30 @@ function renderCoach(id) {
 let quiz = null;
 function shuffle(a) { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function newQuiz() {
-  quiz = { qs: shuffle(window.QUIZ).slice(0, 10).map(q => ({ ...q, order: shuffle(q.a.map((_, i) => i)) })), i: 0, score: 0, picked: null };
+  quiz = { qs: shuffle(window.QUIZ.map((_, i) => i)).slice(0, 10).map(k => ({ k, order: shuffle([0, 1, 2, 3]) })), i: 0, score: 0, picked: null };
 }
 function renderQuiz() {
   if (!quiz) newQuiz();
   const best = +localStorage.getItem('khaan-quiz-best') || 0;
   if (quiz.i >= quiz.qs.length) {
     if (quiz.score > best) localStorage.setItem('khaan-quiz-best', quiz.score);
-    view.innerHTML = `<h1>Done</h1><div class="card"><div class="score">${quiz.score} / ${quiz.qs.length}</div>
-      <p>${quiz.score >= 9 ? 'You could talk the somm through this list.' : quiz.score >= 6 ? 'Solid. Revisit the lessons for the ones you missed.' : 'Read through each glass, then try again.'}</p>
-      <p class="muted">Best: ${Math.max(best, quiz.score)} / ${quiz.qs.length}</p></div>
-      <div class="pager"><a class="btn" href="#learn">Lessons</a><button class="btn gold" id="again">Another round</button></div>`;
+    view.innerHTML = `<h1>${L('Done', 'จบแล้ว')}</h1><div class="card"><div class="score">${quiz.score} / ${quiz.qs.length}</div>
+      <p>${quiz.score >= 9 ? L('You could talk the somm through this list.', 'คุณคุยเรื่องไวน์ลิสต์นี้กับซอมเมอลิเยร์ได้สบาย') : quiz.score >= 6 ? L('Solid. Revisit the lessons for the ones you missed.', 'ดีมาก ลองกลับไปอ่านบทเรียนของข้อที่พลาด') : L('Read through each glass, then try again.', 'อ่านทีละแก้วอีกรอบ แล้วลองใหม่')}</p>
+      <p class="muted">${L('Best', 'ดีที่สุด')}: ${Math.max(best, quiz.score)} / ${quiz.qs.length}</p></div>
+      <div class="pager"><a class="btn" href="#learn">${L('Lessons', 'บทเรียน')}</a><button class="btn gold" id="again">${L('Another round', 'เล่นอีกรอบ')}</button></div>`;
     view.querySelector('#again').onclick = () => { newQuiz(); renderQuiz(); };
     return;
   }
-  const q = quiz.qs[quiz.i], answered = quiz.picked != null;
+  const q = { ...quizItems()[quiz.qs[quiz.i].k], order: quiz.qs[quiz.i].order }, answered = quiz.picked != null;
   view.innerHTML = `
-    <div class="progress">Question ${quiz.i + 1} of ${quiz.qs.length} · score ${quiz.score}${best ? ` · best ${best}` : ''}</div>
+    <div class="progress">${L(`Question ${quiz.i + 1} of ${quiz.qs.length} · score ${quiz.score}`, `ข้อ ${quiz.i + 1} จาก ${quiz.qs.length} · คะแนน ${quiz.score}`)}${best ? L(` · best ${best}`, ` · ดีที่สุด ${best}`) : ''}</div>
     <div class="q">${esc(q.q)}</div>
     <div class="answers">${q.order.map(i => {
       const cls = !answered ? '' : i === q.c ? 'right' : i === quiz.picked ? 'wrong' : '';
       return `<button class="answer ${cls}" data-i="${i}" ${answered ? 'disabled' : ''}>${esc(q.a[i])}</button>`;
     }).join('')}</div>
     ${answered ? `<div class="why card">${quiz.picked === q.c ? '✓ ' : '✗ '}${esc(q.why)}</div>
-      <div class="pager"><span></span><button class="btn gold" id="nextq">${quiz.i + 1 < quiz.qs.length ? 'Next ›' : 'Finish'}</button></div>` : ''}`;
+      <div class="pager"><span></span><button class="btn gold" id="nextq">${quiz.i + 1 < quiz.qs.length ? L('Next ›', 'ข้อถัดไป ›') : L('Finish', 'ดูผล')}</button></div>` : ''}`;
   view.querySelectorAll('.answer').forEach(b => b.onclick = () => {
     quiz.picked = +b.dataset.i; if (quiz.picked === q.c) quiz.score++; renderQuiz();
   });
@@ -777,12 +806,12 @@ function renderQuiz() {
 
 /* ================= PHOTOS ================= */
 function renderPhotos() {
-  const slots = Object.keys(SLOT_NAMES);
+  const slots = SLOTS;
   view.innerHTML = `
-    <h1>Photos</h1>
-    <p class="lead">${state.static ? 'Photos from the night, sorted by glass.' : "Add photos as the night goes. Pick which glass they belong to and they show up on that wine's page."}</p>
-    ${slots.map(s => `<h2>${esc(SLOT_NAMES[s])}</h2>${photosFor(s).length ? `<div class="grid">${photosFor(s).map(p => `<img src="photos/${p.id}.jpg" data-photo="${p.id}" alt="${esc(p.caption || '')}" loading="lazy">`).join('')}</div>` : ''}
-      <div style="margin-top:8px"><button class="btn" data-upload="${s}">+ Add to ${esc(SLOT_NAMES[s])}</button> <span class="upload-status" data-status="${s}"></span></div>`).join('')}`;
+    <h1>${L('Photos', 'รูปภาพ')}</h1>
+    <p class="lead">${state.static ? L('Photos from the night, sorted by glass.', 'รูปจากคืนนั้น แยกตามแก้ว') : L("Add photos as the night goes. Pick which glass they belong to and they show up on that wine's page.", 'เพิ่มรูประหว่างมื้อได้เลย เลือกว่าเป็นของแก้วไหน แล้วรูปจะไปขึ้นในหน้าไวน์นั้น')}</p>
+    ${slots.map(s => `<h2>${esc(slotName(s))}</h2>${photosFor(s).length ? `<div class="grid">${photosFor(s).map(p => `<img src="photos/${p.id}.jpg" data-photo="${p.id}" alt="${esc(p.caption || '')}" loading="lazy">`).join('')}</div>` : ''}
+      <div style="margin-top:8px"><button class="btn" data-upload="${s}">+ ${L('Add to', 'เพิ่มใน')} ${esc(slotName(s))}</button> <span class="upload-status" data-status="${s}"></span></div>`).join('')}`;
 }
 
 // On the homelab the Bun server answers api/photos and takes uploads. As a static site
@@ -812,7 +841,7 @@ fileInput.onchange = async () => {
   const status = () => document.querySelector(`[data-status="${uploadSlot}"]`);
   let done = 0;
   for (const f of files) {
-    const s = status(); s && (s.textContent = `Uploading ${done + 1} of ${files.length}…`);
+    const s = status(); s && (s.textContent = L(`Uploading ${done + 1} of ${files.length}…`, `กำลังอัปโหลด ${done + 1} จาก ${files.length}…`));
     try {
       const blob = await shrink(f);
       for (let attempt = 0; ; attempt++) { // phone Wi-Fi at a restaurant: retry a few times
@@ -822,11 +851,11 @@ fileInput.onchange = async () => {
         await new Promise(res => setTimeout(res, 1500 * (attempt + 1)));
       }
       done++;
-    } catch (err) { const s2 = status(); s2 && (s2.textContent = `Failed: ${err.message}`); return; }
+    } catch (err) { const s2 = status(); s2 && (s2.textContent = `${L('Failed', 'ไม่สำเร็จ')}: ${err.message}`); return; }
   }
   await loadPhotos();
   route();
-  const s = status(); s && (s.textContent = `Added ${done} photo${done > 1 ? 's' : ''} ✓`);
+  const s = status(); s && (s.textContent = L(`Added ${done} photo${done > 1 ? 's' : ''} ✓`, `เพิ่ม ${done} รูปแล้ว ✓`));
 };
 async function shrink(file) {
   const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
@@ -842,9 +871,9 @@ function openLightbox(id) {
   lb.innerHTML = `<img src="photos/${p.id}.jpg" alt="">
     <div class="lb-bar">
       <div class="cap">${esc(p.caption || '')}</div>
-      ${state.static ? '' : `<select id="lb-slot">${Object.entries(SLOT_NAMES).map(([k, v]) => `<option value="${k}" ${k === p.slot ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
-      <button class="btn" id="lb-del">Delete</button>`}
-      <button class="btn gold" id="lb-close" style="margin-left:auto">Close</button>
+      ${state.static ? '' : `<select id="lb-slot">${SLOTS.map(k => `<option value="${k}" ${k === p.slot ? 'selected' : ''}>${esc(slotName(k))}</option>`).join('')}</select>
+      <button class="btn" id="lb-del">${L('Delete', 'ลบ')}</button>`}
+      <button class="btn gold" id="lb-close" style="margin-left:auto">${L('Close', 'ปิด')}</button>
     </div>`;
   lb.hidden = false;
   const close = () => { lb.hidden = true; lb.innerHTML = ''; };
@@ -856,9 +885,36 @@ function openLightbox(id) {
     await loadPhotos(); route();
   };
   lb.querySelector('#lb-del').onclick = async () => {
-    if (!confirm('Delete this photo?')) return;
+    if (!confirm(L('Delete this photo?', 'ลบรูปนี้?'))) return;
     await fetch(`api/photos/${p.id}`, { method: 'DELETE' }); close(); await loadPhotos(); route();
   };
 }
 
-loadPhotos().then(route);
+function applyLang(lang) {
+  state.lang = lang === 'th' ? 'th' : 'en';
+  localStorage.setItem('khaan-lang', state.lang);
+  document.documentElement.lang = state.lang;
+  W = window.WINES.map(loc);
+  byId = Object.fromEntries(W.map(w => [w.id, w]));
+  setStaticLabels();
+}
+function setStaticLabels() {
+  document.querySelectorAll('[data-en]').forEach(el => { el.textContent = isTh() ? el.dataset.th : el.dataset.en; });
+  const b = document.getElementById('langbtn');
+  if (b) { b.textContent = isTh() ? 'EN' : 'ไทย'; b.setAttribute('aria-label', isTh() ? 'Switch to English' : 'เปลี่ยนเป็นภาษาไทย'); }
+}
+// Thai text drawn before the bundled font arrives can stick as empty boxes on phones without a
+// system Thai font, so load it before the first Thai render (giving up after 2.5 s).
+const thaiFonts = () => Promise.race([
+  Promise.all(['400 16px "Khaan Thai"', '600 16px "Khaan Thai"', '600 16px "Khaan Thai Serif"'].map(f => document.fonts.load(f, 'กข'))).catch(() => {}),
+  new Promise(r => setTimeout(r, 2500)),
+]);
+document.getElementById('langbtn').onclick = async () => {
+  const to = isTh() ? 'en' : 'th';
+  if (to === 'th') await thaiFonts();
+  applyLang(to); route();
+};
+
+(state.lang === 'th' ? thaiFonts() : Promise.resolve())
+  .then(() => { applyLang(state.lang); return loadPhotos(); })
+  .then(route);

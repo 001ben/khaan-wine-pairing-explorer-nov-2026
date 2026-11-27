@@ -1,3 +1,7 @@
+/* Thai glyphs only (unicode-range), so Latin text keeps the system fonts. Noto, SIL OFL 1.1: fonts/OFL.txt */
+@font-face { font-family: "Khaan Thai"; src: url(fonts/NotoSansThai-Regular.ttf) format("truetype"); font-weight: 400; font-display: swap; unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: "Khaan Thai"; src: url(fonts/NotoSansThai-SemiBold.ttf) format("truetype"); font-weight: 600 700; font-display: swap; unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: "Khaan Thai Serif"; src: url(fonts/NotoSerifThai-SemiBold.ttf) format("truetype"); font-weight: 400 700; font-display: swap; unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
 :root {
   --bg: #140d10;
   --surface: #1e1418;
@@ -11,8 +15,8 @@
   --wine: #a3383f;
   --sea: #10161c;
   --land: #2b2025;
-  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
-  --sans: -apple-system, "Segoe UI", Roboto, system-ui, sans-serif;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Khaan Thai Serif", serif;
+  --sans: -apple-system, "Segoe UI", Roboto, system-ui, "Khaan Thai", sans-serif;
   --tabs-h: 64px;
   color-scheme: dark;
 }
@@ -312,3 +316,10 @@ body.static [data-upload], body.static .upload-status { display: none !important
 .howto summary { font-family: var(--serif); font-weight: 600; font-size: 1.05rem; color: var(--gold-2); margin: 0; }
 .howto ol { padding-left: 1.3em; margin: 10px 0 0; color: var(--ink-2); font-size: .93rem; }
 .howto li { margin: .55em 0; }
+
+.top { display: flex; align-items: center; }
+.lang { margin-left: auto; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--gold); background: none; color: var(--gold-2); font: 600 .85rem var(--sans); cursor: pointer; }
+html[lang=th] body { line-height: 1.7; }
+html[lang=th] .brand-s { letter-spacing: .02em; text-transform: none; }
+html[lang=th] .kicker, html[lang=th] .facts dt, html[lang=th] .pick-group h4 { letter-spacing: .02em; text-transform: none; }
+html[lang=th] .geo.sea { letter-spacing: .02em; }

@@ -11,18 +11,19 @@
 </head>
 <body>
 <header class="top">
-  <a href="#map" class="brand"><span class="brand-k">khaan</span><span class="brand-s">pairing explorer</span></a>
+  <a href="#map" class="brand"><span class="brand-k">khaan</span><span class="brand-s" data-en="pairing explorer" data-th="สำรวจไวน์คู่อาหาร">pairing explorer</span></a>
+  <button class="lang" id="langbtn" type="button" aria-label="เปลี่ยนเป็นภาษาไทย">ไทย</button>
 </header>
 
 <main id="view" tabindex="-1"></main>
 
 <nav class="tabs" aria-label="Sections">
-  <a href="#map" data-tab="map"><svg viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>Map</a>
-  <a href="#wine/uivo" data-tab="wine"><svg viewBox="0 0 24 24"><path d="M7 3h10c0 6-2 9-5 9s-5-3-5-9zM12 12v8M8 21h8"/></svg>Wines</a>
-  <a href="#learn" data-tab="learn"><svg viewBox="0 0 24 24"><path d="M3 6c3-1.5 6-1.5 9 0v14c-3-1.5-6-1.5-9 0zM21 6c-3-1.5-6-1.5-9 0v14c3-1.5 6-1.5 9 0z"/></svg>Learn</a>
-  <a href="#coach" data-tab="coach"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>Taste</a>
-  <a href="#quiz" data-tab="quiz"><svg viewBox="0 0 24 24"><path d="M9 9a3 3 0 1 1 4 2.8c-.7.3-1 .9-1 1.7V15M12 19h.01"/><circle cx="12" cy="12" r="10"/></svg>Quiz</a>
-  <a href="#photos" data-tab="photos"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></svg>Photos</a>
+  <a href="#map" data-tab="map"><svg viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg><span data-en="Map" data-th="แผนที่">Map</span></a>
+  <a href="#wine/uivo" data-tab="wine"><svg viewBox="0 0 24 24"><path d="M7 3h10c0 6-2 9-5 9s-5-3-5-9zM12 12v8M8 21h8"/></svg><span data-en="Wines" data-th="ไวน์">Wines</span></a>
+  <a href="#learn" data-tab="learn"><svg viewBox="0 0 24 24"><path d="M3 6c3-1.5 6-1.5 9 0v14c-3-1.5-6-1.5-9 0zM21 6c-3-1.5-6-1.5-9 0v14c3-1.5 6-1.5 9 0z"/></svg><span data-en="Learn" data-th="เรียนรู้">Learn</span></a>
+  <a href="#coach" data-tab="coach"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><span data-en="Taste" data-th="ชิม">Taste</span></a>
+  <a href="#quiz" data-tab="quiz"><svg viewBox="0 0 24 24"><path d="M9 9a3 3 0 1 1 4 2.8c-.7.3-1 .9-1 1.7V15M12 19h.01"/><circle cx="12" cy="12" r="10"/></svg><span data-en="Quiz" data-th="ควิซ">Quiz</span></a>
+  <a href="#photos" data-tab="photos"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></svg><span data-en="Photos" data-th="รูปภาพ">Photos</span></a>
 </nav>
 
 <div id="lightbox" class="lightbox" hidden></div>
@@ -30,6 +31,7 @@
 
 <script src="map-data.js"></script>
 <script src="wines.js"></script>
+<script src="wines.th.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -18,6 +18,7 @@ const MAX_BYTES = 12 * 1024 * 1024;
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.json': 'application/json',
+  '.ttf': 'font/ttf', '.txt': 'text/plain; charset=utf-8',
 };
 const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
 
@@ -85,7 +86,7 @@ async function handle(req: Request): Promise<Response> {
   const type = TYPES[extname(file)];
   const f = Bun.file(file);
   if (!type || !(await f.exists())) return new Response('Not found', { status: 404, headers });
-  const cache = path.startsWith('/photos/') || path.startsWith('/layers/') ? { 'Cache-Control': 'max-age=86400' } : {};
+  const cache = path.startsWith('/photos/') || path.startsWith('/layers/') || path.startsWith('/fonts/') ? { 'Cache-Control': 'max-age=86400' } : {};
   return new Response(req.method === 'HEAD' ? null : f, { headers: { ...headers, ...cache, 'Content-Type': type } });
 }
 
